@@ -55,8 +55,8 @@ export default function Home() {
         return;
       }
 
-     const { data: studentProfile, error: studentProfileError } =
-  await supabase.rpc("get_student_portal_profile");
+      const { data: studentProfile, error: studentProfileError } =
+        await supabase.rpc("get_student_portal_profile");
 
 if (studentProfileError) throw studentProfileError;
 

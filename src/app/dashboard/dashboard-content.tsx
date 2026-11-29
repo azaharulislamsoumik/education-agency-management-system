@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import BoardModule from "@/features/board/board-module";
 import UniversityModule from "@/features/university/university-details/university-module";
 import OffersModule from "@/features/university/offers/offers-module";
+import FileAssessmentModule from "@/features/university/file-assessment/file-assessment-module";
 
 const BOARD_SECTIONS = [
   "Pending",
@@ -621,6 +622,8 @@ function selectModule(label: string) {
   <UniversityModule />
 ) : activeModule === "University" && activeChild === "Offers" ? (
   <OffersModule />
+) : activeModule === "University" && activeChild === "File Assessment" ? (
+  <FileAssessmentModule />
 ) : (
             <section className="rounded-2xl border-2 border-[#22c55e] bg-white p-6 shadow-sm sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-4">

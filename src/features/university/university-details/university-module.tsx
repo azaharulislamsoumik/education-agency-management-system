@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 type University = {
   id: string;
   university_name: string;
+  country: string | null;
   ownership: string | null;
   province: string | null;
   intake: string[] | null;
@@ -39,6 +40,7 @@ type UniversityLog = {
 
 type UniversityForm = {
   university_name: string;
+  country: string;
   ownership: string;
   province: string;
   intake: string;
@@ -56,6 +58,7 @@ type UniversityForm = {
 
 const emptyForm: UniversityForm = {
   university_name: "",
+  country: "",
   ownership: "",
   province: "",
   intake: "",
@@ -76,6 +79,7 @@ const columns = [
   "University Name",
   "Ownership",
   "Province",
+  "Country",
   "Intake",
   "Degree",
   "Tuition Fee Type",
@@ -410,6 +414,9 @@ export default function UniversityModule() {
 
   const [search, setSearch] = useState("");
   const [provinceFilter, setProvinceFilter] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
+  const [ownershipFilter, setOwnershipFilter] = useState("");
+  const [responsiblePersonFilter, setResponsiblePersonFilter] = useState("");
   const [intakeFilter, setIntakeFilter] = useState<string[]>([]);
   const [degreeFilter, setDegreeFilter] = useState<string[]>([]);
   const [tuitionFilter, setTuitionFilter] = useState<string[]>([]);
@@ -451,7 +458,7 @@ export default function UniversityModule() {
     const { data, error } = await supabase
       .from("universities")
       .select(`
-        id, university_name, ownership, province, intake, degree,
+        id, university_name, country, ownership, province, intake, degree,
         tuition_fee_type, type, scholarship, requirements,
         restricted_account_country, apply_link,
         user_id, responsible_person, is_active, created_at
@@ -496,13 +503,15 @@ export default function UniversityModule() {
     return {
       ownerships: collectSingle((u) => u.ownership),
       provinces: collectSingle((u) => u.province),
+      countries: collectSingle((u) => u.country),
+      responsiblePersons: collectSingle((u) => u.responsible_person),
       accountTypes: collectSingle((u) => u.type),
       intakes: collect((u) => u.intake || []),
       degrees: collect((u) => u.degree || []),
       tuition: collect((u) => u.tuition_fee_type || []),
       scholarships: collect((u) => u.scholarship || []),
       requirements: collect((u) => u.requirements || []),
-      countries: collect((u) => u.restricted_account_country || []),
+      restrictedCountries: collect((u) => u.restricted_account_country || []),
     };
   }, [universities]);
 
@@ -525,6 +534,11 @@ export default function UniversityModule() {
         !keyword || u.university_name.toLowerCase().includes(keyword);
 
       const provinceMatch = !provinceFilter || u.province === provinceFilter;
+      const countryMatch = !countryFilter || u.country === countryFilter;
+      const ownershipMatch = !ownershipFilter || u.ownership === ownershipFilter;
+      const responsiblePersonMatch =
+        !responsiblePersonFilter ||
+        u.responsible_person === responsiblePersonFilter;
 
       const intakeMatch =
         !intakeFilter.length ||
@@ -555,6 +569,9 @@ export default function UniversityModule() {
       return (
         nameMatch &&
         provinceMatch &&
+        countryMatch &&
+        ownershipMatch &&
+        responsiblePersonMatch &&
         intakeMatch &&
         degreeMatch &&
         tuitionMatch &&
@@ -567,6 +584,9 @@ export default function UniversityModule() {
     universities,
     search,
     provinceFilter,
+    countryFilter,
+    ownershipFilter,
+    responsiblePersonFilter,
     intakeFilter,
     degreeFilter,
     tuitionFilter,
@@ -583,6 +603,9 @@ export default function UniversityModule() {
   function resetFilters() {
     setSearch("");
     setProvinceFilter("");
+    setCountryFilter("");
+    setOwnershipFilter("");
+    setResponsiblePersonFilter("");
     setIntakeFilter([]);
     setDegreeFilter([]);
     setTuitionFilter([]);
@@ -609,6 +632,7 @@ export default function UniversityModule() {
 
     setForm({
       university_name: university.university_name || "",
+      country: university.country || "",
       ownership: university.ownership || "",
       province: university.province || "",
       intake: listToText(university.intake),
@@ -655,6 +679,7 @@ export default function UniversityModule() {
 
     const payload = {
       university_name: form.university_name.trim(),
+      country: form.country.trim() || null,
       ownership: form.ownership.trim() || null,
       province: form.province.trim() || null,
       intake: textToList(form.intake),
@@ -974,7 +999,7 @@ export default function UniversityModule() {
 
     setMessage("Note saved successfully.");
     setSaving(false);
-  }
+}
 
   async function openLogs(university: University) {
     setLogUniversity(university);
@@ -1170,6 +1195,42 @@ export default function UniversityModule() {
               </select>
             </div>
 
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Country (A–Z)
+              </label>
+              <select
+                value={countryFilter}
+                onChange={(e) => setCountryFilter(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">All Countries</option>
+                {uniqueOptions.countries.map((country) => (
+                  <option key={country} value={country}>
+                    {country}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Ownership
+              </label>
+              <select
+                value={ownershipFilter}
+                onChange={(e) => setOwnershipFilter(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">All Ownership</option>
+                {uniqueOptions.ownerships.map((ownership) => (
+                  <option key={ownership} value={ownership}>
+                    {ownership}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <MultiSelectDropdown
               label="Intake (Multiple)"
               options={uniqueOptions.intakes}
@@ -1251,7 +1312,7 @@ export default function UniversityModule() {
                 className={inputClass}
               >
                 <option value="">No Country Exclusion</option>
-                {uniqueOptions.countries.map((country) => (
+                {uniqueOptions.restrictedCountries.map((country) => (
                   <option key={country} value={country}>
                     {country}
                   </option>
@@ -1261,6 +1322,24 @@ export default function UniversityModule() {
               <p className="mt-1 text-[11px] text-slate-500">
                 Universities restricting the selected country will be excluded.
               </p>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Responsible Person
+              </label>
+              <select
+                value={responsiblePersonFilter}
+                onChange={(e) => setResponsiblePersonFilter(e.target.value)}
+                className={inputClass}
+              >
+                <option value="">All Responsible Persons</option>
+                {uniqueOptions.responsiblePersons.map((person) => (
+                  <option key={person} value={person}>
+                    {person}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </div>
@@ -1311,6 +1390,10 @@ export default function UniversityModule() {
 
                     <td className="max-w-[180px] whitespace-normal break-words border-b border-r border-slate-100 px-3 py-3">
                       {university.province || "—"}
+                    </td>
+
+                    <td className="max-w-[180px] whitespace-normal break-words border-b border-r border-slate-100 px-3 py-3">
+                      {university.country || "—"}
                     </td>
 
                     <td className="max-w-[180px] whitespace-normal break-words border-b border-r border-slate-100 px-3 py-3">
@@ -1494,6 +1577,7 @@ export default function UniversityModule() {
                 "university_name",
                 "University name"
               )}
+              {renderField("Country *", "country", "e.g. China, Malaysia, Australia")}
 
               <SingleSelectDropdown
                 label="Ownership"
@@ -1631,7 +1715,7 @@ export default function UniversityModule() {
 
               <MultiSelectDropdown
                 label="Restricted Account Country"
-                options={uniqueOptions.countries}
+                options={uniqueOptions.restrictedCountries}
                 value={textToList(form.restricted_account_country)}
                 onChange={(value) =>
                   updateForm(

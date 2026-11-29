@@ -7,6 +7,7 @@ type University = {
   id: string;
   university_name: string;
   province: string | null;
+  country: string | null;
 };
 
 type Offer = {
@@ -275,6 +276,7 @@ export default function OffersModule() {
 
   const [search, setSearch] = useState("");
   const [provinceFilter, setProvinceFilter] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
   const [intakeFilter, setIntakeFilter] = useState<string[]>([]);
   const [degreeFilter, setDegreeFilter] = useState<string[]>([]);
   const [teachingFilter, setTeachingFilter] = useState<string[]>([]);
@@ -291,6 +293,7 @@ export default function OffersModule() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Offer | null>(null);
   const [form, setForm] = useState<OfferForm>(EMPTY_FORM);
+  const [offerLetterFile, setOfferLetterFile] = useState<File | null>(null);
 
   const [noteOffer, setNoteOffer] = useState<Offer | null>(null);
   const [noteText, setNoteText] = useState("");
@@ -304,7 +307,7 @@ export default function OffersModule() {
     setLoading(true);
     setErrorMessage("");
     const [universityResult, offerResult] = await Promise.all([
-      supabase.from("universities").select("id, university_name, province").order("university_name", { ascending: true }),
+      supabase.from("universities").select("id, university_name, province, country").order("university_name", { ascending: true }),
       supabase.from("university_offers").select("*").order("created_at", { ascending: false }),
     ]);
     if (universityResult.error) setErrorMessage(universityResult.error.message);
@@ -328,6 +331,11 @@ export default function OffersModule() {
       [...new Set(offers.flatMap(getter).map((v) => v.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     return {
       provinces: [...new Set(offers.map((o) => o.province || universityById.get(o.university_id)?.province || "").filter(Boolean))].sort(),
+      countries: [...new Set(
+  universities
+    .map((u) => u.country?.trim() || "")
+    .filter(Boolean)
+)].sort((a, b) => a.localeCompare(b)),
       intakes: collect((o) => o.intake ? [o.intake] : []),
       degrees: collect((o) => o.degree ? [o.degree] : []),
       teaching: collect((o) => o.teaching_type ? [o.teaching_type] : []),
@@ -338,19 +346,32 @@ export default function OffersModule() {
       requirements: collect((o) => splitItems(o.requirements)),
       statuses: [...new Set(offers.map((o) => o.status || "Open"))].sort(),
     };
-  }, [offers, universityById]);
+ }, [offers, universityById, universities]);
 
   const filteredOffers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return offers.filter((offer) => {
       const university = universityById.get(offer.university_id);
-      const nameMatch = !q || (university?.university_name || "").toLowerCase().includes(q);
-      const province = offer.province || university?.province || "";
-      const provinceMatch = !provinceFilter || province === provinceFilter;
+
+const nameMatch =
+  !q ||
+  (university?.university_name || "").toLowerCase().includes(q);
+
+const province = university?.province || "";
+const country = university?.country || "";
+
+const provinceMatch =
+  !provinceFilter ||
+  province.trim().toLowerCase() === provinceFilter.trim().toLowerCase();
+
+const countryMatch =
+  !countryFilter ||
+  country.trim().toLowerCase() === countryFilter.trim().toLowerCase();
+
       const hasAny = (selected: string[], values: string[]) => !selected.length || selected.some((v) => values.includes(v));
       const deadlineMatch = (!deadlineFrom || (!!offer.deadline && offer.deadline >= deadlineFrom)) &&
         (!deadlineTo || (!!offer.deadline && offer.deadline <= deadlineTo));
-      return nameMatch && provinceMatch &&
+      return nameMatch && provinceMatch && countryMatch &&
         hasAny(intakeFilter, offer.intake ? [offer.intake] : []) &&
         hasAny(degreeFilter, offer.degree ? [offer.degree] : []) &&
         hasAny(teachingFilter, offer.teaching_type ? [offer.teaching_type] : []) &&
@@ -361,10 +382,14 @@ export default function OffersModule() {
         hasAny(requirementsFilter, splitItems(offer.requirements)) &&
         hasAny(statusFilter, [offer.status || "Open"]) && deadlineMatch;
     });
-  }, [offers, universityById, search, provinceFilter, intakeFilter, degreeFilter, teachingFilter, durationFilter, programFilter, scholarshipFilter, tuitionDetailsFilter, requirementsFilter, statusFilter, deadlineFrom, deadlineTo]);
+  }, [offers, universityById, search, provinceFilter, countryFilter, intakeFilter, degreeFilter, teachingFilter, durationFilter, programFilter, scholarshipFilter, tuitionDetailsFilter, requirementsFilter, statusFilter, deadlineFrom, deadlineTo]);
 
   function resetFilters() {
-    setSearch(""); setProvinceFilter(""); setIntakeFilter([]); setDegreeFilter([]);
+    setSearch("");
+setProvinceFilter("");
+setCountryFilter("");
+setIntakeFilter([]);
+setDegreeFilter([]);
     setTeachingFilter([]); setDurationFilter([]); setProgramFilter([]); setScholarshipFilter([]);
     setTuitionDetailsFilter([]); setRequirementsFilter([]); setStatusFilter([]);
     setDeadlineFrom(""); setDeadlineTo(""); setNameSuggestionsOpen(false);
@@ -373,6 +398,7 @@ export default function OffersModule() {
   function startAdd() {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setOfferLetterFile(null);
     setShowForm(true);
     setMessage("");
     setErrorMessage("");
@@ -380,6 +406,7 @@ export default function OffersModule() {
 
   function startEdit(offer: Offer) {
     setEditing(offer);
+    setOfferLetterFile(null);
     setForm({
       university_id: offer.university_id || "",
       province: offer.province || universityById.get(offer.university_id)?.province || "",
@@ -526,7 +553,7 @@ export default function OffersModule() {
   }
 
   const activeFilterCount = [
-    search, provinceFilter, ...intakeFilter, ...degreeFilter, ...teachingFilter,
+    search, provinceFilter, countryFilter, ...intakeFilter, ...degreeFilter, ...teachingFilter,
     ...durationFilter, ...programFilter, ...scholarshipFilter, ...tuitionDetailsFilter,
     ...requirementsFilter, ...statusFilter, deadlineFrom, deadlineTo,
   ].filter(Boolean).length;
@@ -566,46 +593,165 @@ export default function OffersModule() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <div className="relative min-w-0">
-              <label className={labelClass}>University Name</label>
-              <input value={search} onFocus={() => setNameSuggestionsOpen(true)} onChange={(e) => { setSearch(e.target.value); setNameSuggestionsOpen(true); }} placeholder="Type university name..." className={inputClass} />
-              {nameSuggestionsOpen && search.trim() && suggestions.length > 0 && (
-                <div className="absolute left-0 top-full z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl">
-                  {suggestions.map((name) => (
-                    <button key={name} type="button" onClick={() => { setSearch(name); setNameSuggestionsOpen(false); }} className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-blue-50">{name}</button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <label className="min-w-0">
-              <span className={labelClass}>Province</span>
-              <select value={provinceFilter} onChange={(e) => setProvinceFilter(e.target.value)} className={inputClass}>
-                <option value="">All Provinces</option>
-                {filterOptions.provinces.map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
-            </label>
-            <MultiFilter label="Intake" options={filterOptions.intakes} value={intakeFilter} onChange={setIntakeFilter} />
-
-            <MultiFilter label="Degree" options={filterOptions.degrees} value={degreeFilter} onChange={setDegreeFilter} />
-            <MultiFilter label="Teaching Type" options={filterOptions.teaching} value={teachingFilter} onChange={setTeachingFilter} />
-            <MultiFilter label="Duration" options={filterOptions.durations} value={durationFilter} onChange={setDurationFilter} />
-
-            <MultiFilter label="Programs" options={filterOptions.programs} value={programFilter} onChange={setProgramFilter} />
-            <MultiFilter label="Scholarship/Tuition Types" options={filterOptions.scholarships} value={scholarshipFilter} onChange={setScholarshipFilter} />
-            <MultiFilter label="Tuition Fees Details" options={filterOptions.tuitionDetails} value={tuitionDetailsFilter} onChange={setTuitionDetailsFilter} />
-
-            <MultiFilter label="Requirements" options={filterOptions.requirements} value={requirementsFilter} onChange={setRequirementsFilter} />
-            <MultiFilter label="Status" options={filterOptions.statuses} value={statusFilter} onChange={setStatusFilter} />
-            <div className="min-w-0">
-              <label className={labelClass}>Deadline Range</label>
-              <div className="grid grid-cols-2 gap-2">
-                <input aria-label="Deadline from" type="date" value={deadlineFrom} onChange={(e) => setDeadlineFrom(e.target.value)} className={inputClass} />
-                <input aria-label="Deadline to" type="date" value={deadlineTo} onChange={(e) => setDeadlineTo(e.target.value)} className={inputClass} />
-              </div>
-            </div>
-          </div>
+          
+<div className="space-y-3">
+  {/* Row 1: 5 filters */}
+  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="relative min-w-0">
+      <label className={labelClass}>University</label>
+      <input
+        value={search}
+        onFocus={() => setNameSuggestionsOpen(true)}
+        onChange={(e) => {
+          setSearch(e.target.value);
+          setNameSuggestionsOpen(true);
+        }}
+        placeholder="Type university name..."
+        className={inputClass}
+      />
+      {nameSuggestionsOpen && search.trim() && suggestions.length > 0 && (
+        <div className="absolute left-0 top-full z-40 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl">
+          {suggestions.map((name) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => {
+                setSearch(name);
+                setNameSuggestionsOpen(false);
+              }}
+              className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-blue-50"
+            >
+              {name}
+            </button>
+          ))}
         </div>
+      )}
+    </div>
+
+    <label className="min-w-0">
+      <span className={labelClass}>Province</span>
+      <select
+        value={provinceFilter}
+        onChange={(e) => setProvinceFilter(e.target.value)}
+        className={inputClass}
+      >
+        <option value="">All Provinces</option>
+        {filterOptions.provinces.map((v) => (
+          <option key={v} value={v}>{v}</option>
+        ))}
+      </select>
+    </label>
+
+    <label className="min-w-0">
+      <span className={labelClass}>Country</span>
+      <select
+        value={countryFilter}
+        onChange={(e) => setCountryFilter(e.target.value)}
+        className={inputClass}
+      >
+        <option value="">All Countries</option>
+        {filterOptions.countries.map((country) => (
+          <option key={country} value={country}>{country}</option>
+        ))}
+      </select>
+    </label>
+
+    <MultiFilter
+      label="Intake"
+      options={filterOptions.intakes}
+      value={intakeFilter}
+      onChange={setIntakeFilter}
+    />
+
+    <MultiFilter
+      label="Degree"
+      options={filterOptions.degrees}
+      value={degreeFilter}
+      onChange={setDegreeFilter}
+    />
+  </div>
+
+  {/* Row 2: 5 filters */}
+  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <MultiFilter
+      label="Teaching Type"
+      options={filterOptions.teaching}
+      value={teachingFilter}
+      onChange={setTeachingFilter}
+    />
+
+    <MultiFilter
+      label="Duration"
+      options={filterOptions.durations}
+      value={durationFilter}
+      onChange={setDurationFilter}
+    />
+
+    <MultiFilter
+      label="Programs"
+      options={filterOptions.programs}
+      value={programFilter}
+      onChange={setProgramFilter}
+    />
+
+    <MultiFilter
+      label="Scholarship / Tuition"
+      options={filterOptions.scholarships}
+      value={scholarshipFilter}
+      onChange={setScholarshipFilter}
+    />
+
+    <MultiFilter
+      label="Tuition Fees"
+      options={filterOptions.tuitionDetails}
+      value={tuitionDetailsFilter}
+      onChange={setTuitionDetailsFilter}
+    />
+  </div>
+
+  {/* Row 3: 4 filters + 1 empty slot */}
+  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <MultiFilter
+      label="Requirements"
+      options={filterOptions.requirements}
+      value={requirementsFilter}
+      onChange={setRequirementsFilter}
+    />
+
+    <MultiFilter
+      label="Status"
+      options={filterOptions.statuses}
+      value={statusFilter}
+      onChange={setStatusFilter}
+    />
+
+    <label className="min-w-0">
+      <span className={labelClass}>Deadline From</span>
+      <input
+        aria-label="Deadline from"
+        type="date"
+        value={deadlineFrom}
+        onChange={(e) => setDeadlineFrom(e.target.value)}
+        className={inputClass}
+      />
+    </label>
+
+    <label className="min-w-0">
+      <span className={labelClass}>Deadline To</span>
+      <input
+        aria-label="Deadline to"
+        type="date"
+        value={deadlineTo}
+        onChange={(e) => setDeadlineTo(e.target.value)}
+        className={inputClass}
+      />
+    </label>
+
+    {/* Fifth slot intentionally empty */}
+    <div />
+  </div>
+</div>
+</div>
 
         {loading ? (
           <div className="py-16 text-center text-sm text-slate-500">Loading university offers...</div>
@@ -669,6 +815,31 @@ export default function OffersModule() {
       {showForm && (
         <Modal title={editing ? "Edit University Offer" : "Add New University Offer"} onClose={() => !saving && setShowForm(false)} size="xl">
           <form onSubmit={saveOffer} className="space-y-5">
+            {!editing && (
+              <section className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <h4 className="shrink-0 text-xs font-semibold text-slate-700">Offer Letter OCR</h4>
+                  <input
+                    id="offer-letter-upload"
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    onChange={(event) => setOfferLetterFile(event.target.files?.[0] || null)}
+                    className="min-w-0 flex-1 text-xs text-slate-500 file:mr-2 file:cursor-pointer file:rounded-md file:border-0 file:bg-white file:px-2.5 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 file:ring-1 file:ring-slate-200 hover:file:bg-slate-100"
+                  />
+                  <button
+                    type="button"
+                    disabled
+                    title="OCR engine connection is not enabled yet"
+                    className="shrink-0 rounded-md bg-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500"
+                  >
+                    Scan
+                  </button>
+                </div>
+                {offerLetterFile && (
+                  <p className="mt-1 truncate text-[11px] text-slate-500">{offerLetterFile.name}</p>
+                )}
+              </section>
+            )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <label className="lg:col-span-2">
                 <span className={labelClass}>University Name <span className="text-rose-500">*</span></span>
